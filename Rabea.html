@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>نظام إدارة الرواتب الاحترافي</title>
+<style>
+body { font-family: Arial; direction: rtl; padding:20px }
+table { border-collapse: collapse; width:100%; margin-bottom:20px }
+th,td { border:1px solid #000; padding:6px; text-align:center }
+button,select { padding:6px 10px; margin:4px; cursor:pointer }
+.paid { background:green; color:#fff }
+.hidden { display:none }
+</style>
+</head>
+<body>
+
+<h2>نظام إدارة الرواتب</h2>
+
+<label>اختر السنة:</label>
+<select id="yearSelect" onchange="changeYear()"></select>
+
+<button onclick="addYear()">إضافة سنة</button>
+<button onclick="showPage('main')">الرئيسية</button>
+<button onclick="showPage('unpaid')">غير المدفوع</button>
+<button onclick="showPage('report')">تقرير السنة</button>
+<button onclick="window.print()">طباعة</button>
+
+<hr>
+
+<!-- الصفحة الرئيسية -->
+<div id="mainPage">
+<table id="salaryTable">
+<thead>
+<tr>
+<th>الاسم</th>
+<th>المرتب</th>
+<th>يناير</th>
+<th>فبراير</th>
+<th>مارس</th>
+<th>أبريل</th>
+<th>مايو</th>
+<th>يونيو</th>
+<th>يوليو</th>
+<th>أغسطس</th>
+<th>سبتمبر</th>
+<th>أكتوبر</th>
+<th>نوفمبر</th>
+<th>ديسمبر</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+<button onclick="addEmployee()">إضافة موظف</button>
+</div>
+
+<!-- غير المدفوع -->
+<div id="unpaidPage" class="hidden">
+<h3>الرواتب غير المدفوعة</h3>
+<table id="unpaidTable">
+<thead>
+<tr>
+<th>الاسم</th>
+<th>الشهور المتبقية</th>
+<th>عدد الشهور</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+
+<!-- تقرير -->
+<div id="reportPage" class="hidden">
+<h3>تقرير إجمالي السنة</h3>
+<p id="totalReport"></p>
+</div>
+
+<script>
+
+let dataByYear = JSON.parse(localStorage.getItem("salaryData")) || {};
+let currentYear;
+
+init();
+
+function init(){
+let yearSelect = document.getElementById("yearSelect");
+
+if(Object.keys(dataByYear).length === 0){
+let year = new Date().getFullYear();
+dataByYear[year] = [];
+}
+
+Object.keys(dataByYear).forEach(year=>{
+let option = document.createElement("option");
+option.value = year;
+option.text = year;
+yearSelect.appendChild(option);
+});
+
+currentYear = yearSelect.value;
+renderTable();
+}
+
+function saveData(){
+localStorage.setItem("salaryData", JSON.stringify(dataByYear));
+}
+
+function changeYear(){
+currentYear = document.getElementById("yearSelect").value;
+renderTable();
+}
+
+function addYear(){
+let year = prompt("اكتب السنة الجديدة");
+if(year && !dataByYear[year]){
+dataByYear[year] = [];
+let option = document.createElement("option");
+option.value = year;
+option.text = year;
+document.getElementById("yearSelect").appendChild(option);
+document.getElementById("yearSelect").value = year;
+currentYear = year;
+saveData();
+renderTable();
+}
+}
+
+function addEmployee(){
+let name = prompt("اسم الموظف");
+let salary = prompt("المرتب");
+if(!name || !salary) return;
+
+dataByYear[currentYear].push({
+name:name,
+salary:Number(salary),
+months:Array(12).fill(null)
+});
+
+saveData();
+renderTable();
+}
+
+function renderTable(){
+let tbody = document.querySelector("#salaryTable tbody");
+tbody.innerHTML="";
+
+(dataByYear[currentYear] || []).forEach((emp,empIndex)=>{
+let row="<tr>";
+row+="<td>"+emp.name+"</td>";
+row+="<td>"+emp.salary+"</td>";
+
+for(let i=0;i<12;i++){
+let content = emp.months[i] ?
+`<button class="paid" onclick="togglePay(${empIndex},${i})">
+تم الدفع<br>${emp.months[i]}
+</button>`
+:
+`<button onclick="togglePay(${empIndex},${i})">غير مدفوع</button>`;
+
+row+="<td>"+content+"</td>";
+}
+
+row+="</tr>";
+tbody.innerHTML+=row;
+});
+}
+
+function togglePay(empIndex,monthIndex){
+let today=new Date().toLocaleDateString();
+
+if(!dataByYear[currentYear][empIndex].months[monthIndex]){
+dataByYear[currentYear][empIndex].months[monthIndex]=today;
+}else{
+dataByYear[currentYear][empIndex].months[monthIndex]=null;
+}
+
+saveData();
+renderTable();
+}
+
+function showPage(page){
+document.getElementById("mainPage").classList.add("hidden");
+document.getElementById("unpaidPage").classList.add("hidden");
+document.getElementById("reportPage").classList.add("hidden");
+
+if(page==="main"){
+document.getElementById("mainPage").classList.remove("hidden");
+}
+
+if(page==="unpaid"){
+generateUnpaid();
+document.getElementById("unpaidPage").classList.remove("hidden");
+}
+
+if(page==="report"){
+generateReport();
+document.getElementById("reportPage").classList.remove("hidden");
+}
+}
+
+function generateUnpaid(){
+let tbody=document.querySelector("#unpaidTable tbody");
+tbody.innerHTML="";
+
+(dataByYear[currentYear] || []).forEach(emp=>{
+let unpaid=[];
+emp.months.forEach((m,i)=>{
+if(!m) unpaid.push(i+1);
+});
+
+let row="<tr>";
+row+="<td>"+emp.name+"</td>";
+row+="<td>"+unpaid.join(', ')+"</td>";
+row+="<td>"+unpaid.length+"</td>";
+row+="</tr>";
+
+tbody.innerHTML+=row;
+});
+}
+
+function generateReport(){
+let total=0;
+(dataByYear[currentYear] || []).forEach(emp=>{
+emp.months.forEach(m=>{
+if(m) total+=emp.salary;
+});
+});
+
+document.getElementById("totalReport").innerText=
+"إجمالي ما تم دفعه في سنة "+currentYear+" هو: "+total+" جنيه";
+}
+
+</script>
+
+</body>
+</html>
